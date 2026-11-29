@@ -10,6 +10,18 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class DashboardService {
+    private static final int CUSTOMER_RECENT_LIMIT = 5;
+    private static final int MECHANIC_RECENT_LIMIT = 7;
+
+    private static final List<TicketStatus> CLOSED_STATUSES = List.of(
+            TicketStatus.RESOLVED,
+            TicketStatus.CANCELLED
+    );
+    private static final List<TicketStatus> ACTIVE_STATUSES = List.of(
+            TicketStatus.ACCEPTED,
+            TicketStatus.IN_PROGRESS,
+            TicketStatus.WAITING_FOR_PARTS
+    );
 
     private final AccessService access;
     private final TicketViewMapper ticketMapper;
@@ -23,49 +35,96 @@ public class DashboardService {
         this.vehicles = vehicles;
     }
 
+
     public Map<String, Object> dashboard(HttpSession session) {
         User user = access.currentUser(session);
-        if (user.role == Role.CUSTOMER) {
-            List<Ticket> mine = tickets.findByCustomerIdOrderByStartAtDesc(user.id);
-            return Map.of(
-                "vehicles", vehicles.countByOwnerIdAndActiveTrue(user.id),
-
-                "active", mine.stream()
-                    .filter(ticket -> !List.of(TicketStatus.RESOLVED, TicketStatus.CANCELLED)
-                    .contains(ticket.status))
-                    .count(),
-
-                "closed", mine.stream()
-                    .filter(ticket -> ticket.status == TicketStatus.RESOLVED)
-                    .count(),
-
-                "recent", mine.stream()
-                    .sorted(Comparator.comparing((Ticket ticket) -> ticket.createdAt).reversed())
-                    .limit(5)
-                    .map(ticketMapper::toView)
-                    .toList());
-        }
+        if (user.role == Role.CUSTOMER)
+            return customerDashboard(user);
 
         access.requireRole(user, Role.MECHANIC, Role.ADMIN);
-        List<Ticket> all = user.role == Role.ADMIN ? tickets.findAllByOrderByCreatedAtDesc() : tickets.findAllByOrderByCreatedAtDesc().stream()
-            .filter(ticket -> ticket.status == TicketStatus.PENDING || user.id.equals(ticket.mechanic == null ? null : ticket.mechanic.id))
-            .toList();
-        return Map.of(
-            "incoming", all.stream()
-                .filter(ticket -> ticket.status == TicketStatus.PENDING).count(),
-
-            "active", all.stream()
-                .filter(ticket -> List.of(TicketStatus.ACCEPTED, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_FOR_PARTS).contains(ticket.status))
-                .count(),
-
-            "waiting", all.stream()
-                .filter(ticket -> ticket.status == TicketStatus.AWAITING_CUSTOMER)
-                .count(),
-
-            "recent", all.stream()
-                .filter(ticket -> ticket.status == TicketStatus.PENDING)
-                .limit(7)
-                .map(ticketMapper::toView)
-                .toList());
+        return staffDashboard(user);
     }
+
+
+
+    private Map<String, Object> customerDashboard(User customer) {
+        return Map.of(
+            "vehicles", countCustomerVehicles(customer),
+            "active", countActiveTickets(customer),
+            "closed", countClosedTickets(customer),
+            "recent", getRecentTickets(customer)
+        );
+    }
+
+    private Map<String, Object> staffDashboard(User mechanic) {
+        return Map.of(
+            "incoming", countIncomingTickets(mechanic),
+            "active", countActiveStaffTickets(mechanic),
+            "waiting", countWaitingForCustomerTickets(mechanic),
+            "recent", getRecentIncomingTickets(mechanic)
+        );
+    }
+
+
+    private List<Ticket> getVisibleTickets(User user) {
+        if (user.role == Role.ADMIN)
+            return tickets.findAllByOrderByCreatedAtDesc();
+        return tickets.findByStatusOrMechanicIdOrderByCreatedAtDesc(TicketStatus.PENDING, user.id);
+    }
+
+    private long countCustomerVehicles(User customer) {
+        return vehicles.countByOwnerIdAndActiveTrue(customer.id);
+    }
+
+    private long countActiveTickets(User customer) {
+        return tickets.countByCustomerIdAndStatusNotIn(customer.id, CLOSED_STATUSES);
+    }
+
+    private long countClosedTickets(User customer) {
+        return tickets.countByCustomerIdAndStatus(customer.id, TicketStatus.RESOLVED);
+    }
+
+    private long countIncomingTickets(User user) {
+        //return tickets.countByStatus(TicketStatus.PENDING);
+        return tickets.countByStatusAndMechanicIsNull(TicketStatus.PENDING);
+
+    }
+
+    private long countActiveStaffTickets(User user) {
+        //return tickets.countByStatusIn(ACTIVE_STATUSES);
+        return tickets.countByMechanicIdAndStatusIn(user.id, ACTIVE_STATUSES);
+    }
+
+    private long countWaitingForCustomerTickets(User user) {
+        //return tickets.countByStatus(TicketStatus.AWAITING_CUSTOMER);
+        return tickets.countByMechanicIdAndStatus(user.id, TicketStatus.AWAITING_CUSTOMER);
+    }
+
+    // Legutóbbi foglalások lekérdezése (cutomer)
+    private List<Map<String, Object>> getRecentTickets(User customer) {
+        return tickets.findByCustomerIdOrderByCreatedAtDesc(customer.id).stream()
+                .limit(CUSTOMER_RECENT_LIMIT)
+                .map(ticketMapper::toView)
+                .toList();
+    }
+
+    // Legutóbbi beérkező foglalások lekérdezése (mechanic)
+    private List<Map<String, Object>> getRecentIncomingTickets(User customer) {
+        return tickets.findByStatusAndMechanicIsNullOrderByCreatedAtDesc(TicketStatus.PENDING).stream()
+                .limit(MECHANIC_RECENT_LIMIT)
+                .map(ticketMapper::toView)
+                .toList();
+        /*
+        List<Ticket> recentTickets;
+        
+        if (user.role == Role.ADMIN)
+            recentTickets = tickets.findTop7ByStatusOrderByCreatedAtDesc(TicketStatus.PENDING);
+        else
+            recentTickets = tickets.findTop7ByStatusAndMechanicIsNullOrderByCreatedAtDesc(TicketStatus.PENDING);
+        return recentTickets.stream()
+            .map(ticketMapper::toView)
+            .toList();
+        */
+    }
+
 }
