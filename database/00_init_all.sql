@@ -1,5 +1,6 @@
 USE autoszerviz_db;
 
+-- 1. Felhasználók és szerelői profilok
 CREATE TABLE IF NOT EXISTS users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(120) NOT NULL,
@@ -9,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
+) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS mechanic_profiles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -18,15 +19,22 @@ CREATE TABLE IF NOT EXISTS mechanic_profiles (
     active BOOLEAN NOT NULL DEFAULT TRUE,
     max_parallel_jobs INT NOT NULL DEFAULT 1,
     CONSTRAINT fk_mechanic_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
+) ENGINE=InnoDB;
 
 INSERT INTO users (id, full_name, email, password_hash, role, active)
 VALUES 
 (1, 'Teszt Ügyfél', 'ugyfel@auto.hu', 'ugyfel', 'CUSTOMER', TRUE),
-(2, 'Autószerelő Admin', 'admin', 'admin', 'MECHANIC', TRUE)
+(2, 'Autószerelő Admin', 'admin', 'admin', 'MECHANIC', TRUE),
+(3, 'Autószerelő Admin 2', 'admin@admin.hu', 'admin', 'MECHANIC', TRUE)
 ON DUPLICATE KEY UPDATE full_name = VALUES(full_name);
 
--- Autómárkák
+INSERT INTO mechanic_profiles (id, user_id, display_name, active, max_parallel_jobs)
+VALUES
+(1, 2, 'Autószerelő Admin', TRUE, 2),
+(2, 3, 'Autószerelő Admin 2', TRUE, 2)
+ON DUPLICATE KEY UPDATE display_name = VALUES(display_name);
+
+-- 2. Autómárkák, modellek és járművek
 CREATE TABLE IF NOT EXISTS vehicle_brands (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
@@ -34,7 +42,6 @@ CREATE TABLE IF NOT EXISTS vehicle_brands (
     active BOOLEAN NOT NULL DEFAULT TRUE
 ) ENGINE=InnoDB;
 
--- Típusok/Modellek
 CREATE TABLE IF NOT EXISTS vehicle_models (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     brand_id BIGINT NOT NULL,
@@ -46,7 +53,6 @@ CREATE TABLE IF NOT EXISTS vehicle_models (
         REFERENCES vehicle_brands(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- Ügyfelek járművei
 CREATE TABLE IF NOT EXISTS vehicles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     owner_id BIGINT NOT NULL,
@@ -66,82 +72,93 @@ CREATE TABLE IF NOT EXISTS vehicles (
 
 CREATE INDEX idx_vehicles_owner ON vehicles(owner_id);
 
--- Autómárkák
+-- Autómárkák feltöltése
 INSERT INTO vehicle_brands (id, name, origin_region, active) VALUES
-(1, 'Toyota', 'Ázsia', TRUE),
-(2, 'Volkswagen', 'Európa', TRUE),
-(3, 'Ford', 'Amerika', TRUE),
-(4, 'BMW', 'Európa', TRUE),
-(5, 'Audi', 'Európa', TRUE),
-(6, 'Opel', 'Európa', TRUE),
-(7, 'Skoda', 'Európa', TRUE),
-(8, 'Mercedes-Benz', 'Európa', TRUE),
-(9, 'Renault', 'Európa', TRUE),
-(10, 'Suzuki', 'Ázsia', TRUE)
-ON DUPLICATE KEY UPDATE name = VALUES(name);
+(1, 'Audi', 'Németország', TRUE),
+(2, 'BMW', 'Németország', TRUE),
+(3, 'Ford', 'Egyesült Királyság', TRUE),
+(4, 'Honda', 'Japán', TRUE),
+(5, 'Mercedes-Benz', 'Németország', TRUE),
+(6, 'Opel', 'Németország', TRUE),
+(7, 'Peugeot', 'Franciaország', TRUE),
+(8, 'Renault', 'Franciaország', TRUE),
+(9, 'Skoda', 'Csehország', TRUE),
+(10, 'Suzuki', 'Japán', TRUE),
+(11, 'Toyota', 'Japán', TRUE),
+(12, 'Volkswagen', 'Németország', TRUE)
+ON DUPLICATE KEY UPDATE name = VALUES(name), origin_region = VALUES(origin_region);
 
--- Modellek motorral és üzemanyaggal (fuel_type)
--- Toyota
+-- Modellek motorral és üzemanyaggal
+-- Audi
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(1, 'Corolla', '1.8 Hybrid', 'HYBRID', TRUE),
-(1, 'Corolla', '1.6 VVT-i', 'PETROL', TRUE),
-(1, 'Yaris', '1.5 Hybrid', 'HYBRID', TRUE),
-(1, 'RAV4', '2.5 Hybrid AWD', 'HYBRID', TRUE);
+(1, 'A3', '1.6 TDI', 'DIESEL', TRUE),
+(1, 'A4', '2.0 TDI', 'DIESEL', TRUE),
+(1, 'A6', '3.0 TDI Quattro', 'DIESEL', TRUE);
 
--- Volkswagen
+-- BMW
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(2, 'Golf', '1.4 TSI', 'PETROL', TRUE),
-(2, 'Golf', '2.0 TDI', 'DIESEL', TRUE),
-(2, 'Passat', '2.0 TDI', 'DIESEL', TRUE),
-(2, 'Polo', '1.0 TSI', 'PETROL', TRUE);
+(2, '3 Series', '320d', 'DIESEL', TRUE),
+(2, '3 Series', '330i', 'PETROL', TRUE),
+(2, '5 Series', '530d', 'DIESEL', TRUE);
 
 -- Ford
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
 (3, 'Focus', '1.0 EcoBoost', 'PETROL', TRUE),
-(3, 'Focus', '1.5 EcoBlue', 'DIESEL', TRUE),
-(3, 'Mondeo', '2.0 TDCi', 'DIESEL', TRUE),
-(3, 'Fiesta', '1.25 Duratec', 'PETROL', TRUE);
+(3, 'Focus', '1.5 TDCi', 'DIESEL', TRUE),
+(3, 'Mondeo', '2.0 TDCi', 'DIESEL', TRUE);
 
--- BMW
+-- Honda
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(4, '3 Series', '320d', 'DIESEL', TRUE),
-(4, '3 Series', '330i', 'PETROL', TRUE),
-(4, '5 Series', '530d', 'DIESEL', TRUE);
+(4, 'Civic', '1.4 i-VTEC', 'PETROL', TRUE),
+(4, 'Civic', '1.8 i-VTEC', 'PETROL', TRUE),
+(4, 'Accord', '2.2 i-DTEC', 'DIESEL', TRUE);
 
--- Audi
+-- Mercedes-Benz
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(5, 'A3', '1.6 TDI', 'DIESEL', TRUE),
-(5, 'A4', '2.0 TDI', 'DIESEL', TRUE),
-(5, 'A6', '3.0 TDI Quattro', 'DIESEL', TRUE);
+(5, 'C-Class', 'C 220 d', 'DIESEL', TRUE),
+(5, 'E-Class', 'E 350 CDI', 'DIESEL', TRUE);
 
 -- Opel
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
 (6, 'Astra', '1.4 Turbo', 'PETROL', TRUE),
 (6, 'Astra', '1.7 CDTI', 'DIESEL', TRUE),
-(6, 'Corsa', '1.2 Benzin', 'PETROL', TRUE);
+(6, 'Corsa', '1.2', 'PETROL', TRUE);
 
--- Skoda
+-- Peugeot
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(7, 'Octavia', '1.6 CR TDI', 'DIESEL', TRUE),
-(7, 'Octavia', '2.0 TDI RS', 'DIESEL', TRUE),
-(7, 'Fabia', '1.2 TSI', 'PETROL', TRUE);
-
--- Mercedes-Benz
-INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(8, 'C-Class', 'C 220 d', 'DIESEL', TRUE),
-(8, 'E-Class', 'E 350 CDI', 'DIESEL', TRUE);
+(7, '308', '1.6 HDi', 'DIESEL', TRUE),
+(7, '308', '1.2 PureTech', 'PETROL', TRUE),
+(7, '508', '2.0 HDi', 'DIESEL', TRUE);
 
 -- Renault
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
-(9, 'Clio', '0.9 TCe', 'PETROL', TRUE),
-(9, 'Megane', '1.5 dCi', 'DIESEL', TRUE);
+(8, 'Clio', '0.9 TCe', 'PETROL', TRUE),
+(8, 'Megane', '1.5 dCi', 'DIESEL', TRUE);
+
+-- Skoda
+INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
+(9, 'Octavia', '1.6 CR TDI', 'DIESEL', TRUE),
+(9, 'Octavia', '2.0 TDI RS', 'DIESEL', TRUE),
+(9, 'Fabia', '1.2 TSI', 'PETROL', TRUE);
 
 -- Suzuki
 INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
 (10, 'Swift', '1.2 Dualjet', 'PETROL', TRUE),
 (10, 'Vitara', '1.4 Boosterjet', 'PETROL', TRUE);
 
--- Szolgáltatástípusok táblája
+-- Toyota
+INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
+(11, 'Corolla', '1.8 Hybrid', 'HYBRID', TRUE),
+(11, 'Corolla', '1.6 VVT-i', 'PETROL', TRUE),
+(11, 'Yaris', '1.5 Hybrid', 'HYBRID', TRUE);
+
+-- Volkswagen
+INSERT INTO vehicle_models (brand_id, name, engine_type, fuel_type, active) VALUES
+(12, 'Golf', '1.4 TSI', 'PETROL', TRUE),
+(12, 'Golf', '2.0 TDI', 'DIESEL', TRUE),
+(12, 'Passat', '2.0 TDI', 'DIESEL', TRUE);
+
+-- 3. Szolgáltatástípusok táblája
 CREATE TABLE IF NOT EXISTS service_types (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(120) NOT NULL UNIQUE,
@@ -152,20 +169,21 @@ CREATE TABLE IF NOT EXISTS service_types (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- szolgáltatások feltöltése
 INSERT INTO service_types (id, name, description, duration_minutes, active) VALUES
-(1, 'Olajcsere', 'Motorolaj és olajszűrő cseréje, szintellenőrzés', 45, TRUE),
-(2, 'Rutinvizsgálat', 'Általános állapotfelmérés, fékpad, folyadékszintek', 60, TRUE),
-(3, 'Fékrendszer szerviz', 'Fékbetétek és féktárcsák ellenőrzése, cseréje', 90, TRUE),
-(4, 'Műszaki vizsga felkészítés', 'Teljes körű átvizsgálás és felkészítés hatósági vizsgára', 120, TRUE),
-(5, 'Klímatisztítás és töltés', 'Ózonos fertőtlenítés, hűtőközeg ellenőrzése és rátöltés', 45, TRUE),
-(6, 'Futómű beállítás', 'Lézeres futómű geometria ellenőrzés és állítás', 60, TRUE)
+(1, 'Olajcsere', 'Motorolaj és olajszűrő cseréje, folyadékszintek ellenőrzése', 45, TRUE),
+(2, 'Rutinvizsgálat', 'Általános műszaki állapotfelmérés, fékpad, futómű ellenőrzés', 60, TRUE),
+(3, 'Fékrendszer szerviz', 'Fékbetétek és féktárcsák kopásának ellenőrzése és cseréje', 90, TRUE),
+(4, 'Műszaki vizsga felkészítés', 'Teljes körű átvizsgálás és felkészítés hatósági műszaki vizsgára', 120, TRUE),
+(5, 'Klímaszerviz', 'Ózonos utastér-fertőtlenítés, hűtőközeg ellenőrzése és rátöltés', 60, TRUE),
+(6, 'Futómű beállítás', '3D lézeres futómű geometria ellenőrzés és finomhangolás', 60, TRUE),
+(7, 'Vezérléscsere', 'Vezérműszíj / vezérműlánc készlet és vízpumpa cseréje', 180, TRUE),
+(8, 'Hibakód olvasás és diagnosztika', 'Teljes fedélzeti számítógépes diagnosztika és hibafeltárás', 30, TRUE)
 ON DUPLICATE KEY UPDATE 
     description = VALUES(description),
     duration_minutes = VALUES(duration_minutes),
     active = VALUES(active);
 
--- Időpontfoglalások táblája
+-- 4. Időpontfoglalások és munkalapok
 CREATE TABLE IF NOT EXISTS bookings (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     customer_id BIGINT NOT NULL,
@@ -187,7 +205,6 @@ CREATE TABLE IF NOT EXISTS bookings (
         REFERENCES service_types(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- Munkalapok a szerelők számára
 CREATE TABLE IF NOT EXISTS tickets (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     booking_id BIGINT NOT NULL UNIQUE,
@@ -206,7 +223,6 @@ CREATE TABLE IF NOT EXISTS tickets (
         REFERENCES mechanic_profiles(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- Munkalap státuszváltozások naplózása
 CREATE TABLE IF NOT EXISTS ticket_status_history (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     ticket_id BIGINT NOT NULL,
@@ -220,7 +236,6 @@ CREATE TABLE IF NOT EXISTS ticket_status_history (
         REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- Indexek a gyorsabb kereséshez
 CREATE INDEX idx_bookings_customer ON bookings(customer_id);
 CREATE INDEX idx_bookings_dates ON bookings(start_at, end_at);
 CREATE INDEX idx_tickets_status ON tickets(status);
