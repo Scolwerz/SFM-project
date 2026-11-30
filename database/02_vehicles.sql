@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
     license_plate VARCHAR(20) NULL,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_vehicles_owner (owner_id),
     CONSTRAINT fk_vehicles_owner FOREIGN KEY (owner_id) 
         REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT fk_vehicles_brand FOREIGN KEY (brand_id) 
@@ -37,5 +38,3 @@ CREATE TABLE IF NOT EXISTS vehicles (
     CONSTRAINT fk_vehicles_model FOREIGN KEY (model_id) 
         REFERENCES vehicle_models(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
-
-CREATE INDEX idx_vehicles_owner ON vehicles(owner_id);
