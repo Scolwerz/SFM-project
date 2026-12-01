@@ -12,7 +12,7 @@ class CatalogServiceTest {
     BrandRepository brands = mock(BrandRepository.class);
     VehicleModelRepository models = mock(VehicleModelRepository.class);
     ServiceTypeRepository services = mock(ServiceTypeRepository.class);
-    CatalogService service = new CatalogService(brands, models, services);
+    CatalogService service = new CatalogService(brands, models, services, new EntityViewMapper());
 
     @Test
     void catalogMapsActiveBrandsModelsAndServicesIncludingNullOptionalFields() {
@@ -61,7 +61,7 @@ class CatalogServiceTest {
         serviceWithoutDescription.durationMinutes = 30;
 
         when(brands.findByActiveTrueOrderByName()).thenReturn(List.of(brandWithOrigin, brandWithoutOrigin));
-        when(models.findAll()).thenReturn(List.of(activeModelWithDetails, activeModelWithNulls, inactiveModel));
+        when(models.findByActiveTrue()).thenReturn(List.of(activeModelWithDetails, activeModelWithNulls));
         when(services.findByActiveTrueOrderByName()).thenReturn(List.of(serviceWithDescription, serviceWithoutDescription));
 
         Map<String, Object> result = service.catalog();

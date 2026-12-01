@@ -1,7 +1,7 @@
 package hu.unideb.autoszerviz.model;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import hu.unideb.autoszerviz.entity.*;
@@ -24,12 +24,9 @@ class BookingServiceTest {
     HttpSession session = mock(HttpSession.class);
 
     User customer;
-    User activeMechanic;
-    User inactiveMechanic;
     Vehicle vehicle;
     ServiceType serviceType;
 
-    // Fix jövőbeli hétfő (2030-01-07) és szombat (2030-01-05), valamint múltbeli hétfő (2020-01-06)
     final LocalDate FUTURE_WEEKDAY = LocalDate.of(2030, 1, 7);
     final LocalDate FUTURE_WEEKEND = LocalDate.of(2030, 1, 5);
     final LocalDate PAST_WEEKDAY = LocalDate.of(2020, 1, 6);
@@ -40,16 +37,6 @@ class BookingServiceTest {
         customer.id = 1L;
         customer.role = Role.CUSTOMER;
         customer.active = true;
-
-        activeMechanic = new User();
-        activeMechanic.id = 2L;
-        activeMechanic.role = Role.MECHANIC;
-        activeMechanic.active = true;
-
-        inactiveMechanic = new User();
-        inactiveMechanic.id = 3L;
-        inactiveMechanic.role = Role.MECHANIC;
-        inactiveMechanic.active = false;
 
         vehicle = new Vehicle();
         vehicle.id = 10L;
@@ -101,24 +88,24 @@ class BookingServiceTest {
     @Test
     void availabilityReturnsEmptyListWhenNoActiveMechanicsExist() {
         when(services.findById(20L)).thenReturn(Optional.of(serviceType));
-        when(users.findAll()).thenReturn(List.of(customer, inactiveMechanic));
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(0L);
         assertTrue(service.availability(20L, FUTURE_WEEKDAY.toString(), session).isEmpty());
     }
 
     @Test
     void availabilitySkipsPastSlotsAndReturnsEmptyListForPastWeekday() {
         when(services.findById(20L)).thenReturn(Optional.of(serviceType));
-        when(users.findAll()).thenReturn(List.of(activeMechanic));
-        when(tickets.findAll()).thenReturn(List.of());
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(1L);
+        when(tickets.findByStatusInAndStartAtBeforeAndEndAtAfter(anyList(), any(), any())).thenReturn(List.of());
 
         var slots = service.availability(20L, PAST_WEEKDAY.toString(), session);
         assertTrue(slots.isEmpty());
     }
 
     @Test
-    void availabilityFiltersOutOverlappingReservedSlotsAndIgnoresCancelledTickets() {
+    void availabilityFiltersOutOverlappingReservedSlotsAndEnforcesMaxCapacity() {
         when(services.findById(20L)).thenReturn(Optional.of(serviceType));
-        when(users.findAll()).thenReturn(List.of(activeMechanic, inactiveMechanic, customer));
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(1L);
 
         Ticket blockingTicket = new Ticket();
         blockingTicket.status = TicketStatus.ACCEPTED;
@@ -130,12 +117,8 @@ class BookingServiceTest {
         nonOverlappingAfter.startAt = FUTURE_WEEKDAY.atTime(15, 0);
         nonOverlappingAfter.endAt = FUTURE_WEEKDAY.atTime(16, 0);
 
-        Ticket cancelledTicket = new Ticket();
-        cancelledTicket.status = TicketStatus.CANCELLED;
-        cancelledTicket.startAt = FUTURE_WEEKDAY.atTime(8, 0);
-        cancelledTicket.endAt = FUTURE_WEEKDAY.atTime(9, 0);
-
-        when(tickets.findAll()).thenReturn(List.of(blockingTicket, nonOverlappingAfter, cancelledTicket));
+        when(tickets.findByStatusInAndStartAtBeforeAndEndAtAfter(anyList(), any(), any()))
+                .thenReturn(List.of(blockingTicket, nonOverlappingAfter));
 
         var slots = service.availability(20L, FUTURE_WEEKDAY.toString(), session);
 
@@ -168,52 +151,38 @@ class BookingServiceTest {
         when(vehicles.findByIdAndOwnerIdAndActiveTrue(10L, 1L)).thenReturn(Optional.of(vehicle));
         when(services.lockAllForBooking()).thenReturn(List.of(serviceType));
 
-        // 1. Hétvége
         Map<String, Object> weekendBody = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", FUTURE_WEEKEND.atTime(10, 0).toString());
         assertThrows(ResponseStatusException.class, () -> service.create(weekendBody, session));
 
-        // 2. Nyitás előtt (07:30)
         Map<String, Object> beforeOpenBody = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", FUTURE_WEEKDAY.atTime(7, 30).toString());
         assertThrows(ResponseStatusException.class, () -> service.create(beforeOpenBody, session));
 
-        // 3. Zárás után érne véget (16:30 + 60 perc = 17:30)
         Map<String, Object> afterCloseBody = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", FUTURE_WEEKDAY.atTime(16, 30).toString());
         assertThrows(ResponseStatusException.class, () -> service.create(afterCloseBody, session));
 
-        // 4. Túl közeli / múltbeli időpont (hétköznap, nyitvatartási időben)
         Map<String, Object> tooSoonBody = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", PAST_WEEKDAY.atTime(10, 0).toString());
         assertThrows(ResponseStatusException.class, () -> service.create(tooSoonBody, session));
 
-        // 5. Nem 30 perces idősáv (10:15)
         Map<String, Object> invalidSlotBody = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", FUTURE_WEEKDAY.atTime(10, 15).toString());
         assertThrows(ResponseStatusException.class, () -> service.create(invalidSlotBody, session));
     }
 
     @Test
-    void createThrowsConflictWhenNoActiveMechanicsExist() {
+    void createThrowsConflictWhenNoActiveMechanicsOrCapacityIsFull() {
         when(vehicles.findByIdAndOwnerIdAndActiveTrue(10L, 1L)).thenReturn(Optional.of(vehicle));
         when(services.lockAllForBooking()).thenReturn(List.of(serviceType));
-        when(users.findAll()).thenReturn(List.of());
-        when(tickets.findAll()).thenReturn(List.of());
 
         Map<String, Object> body = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", FUTURE_WEEKDAY.atTime(10, 0).toString());
+
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(0L);
         assertThrows(ResponseStatusException.class, () -> service.create(body, session));
-    }
 
-    @Test
-    void createThrowsConflictWhenCapacityIsFullForRequestedTimeSlot() {
-        when(vehicles.findByIdAndOwnerIdAndActiveTrue(10L, 1L)).thenReturn(Optional.of(vehicle));
-        when(services.lockAllForBooking()).thenReturn(List.of(serviceType));
-        when(users.findAll()).thenReturn(List.of(activeMechanic));
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(1L);
+        when(tickets.countByStatusInAndStartAtBeforeAndEndAtAfter(anyList(), any(), any())).thenReturn(1L);
+        assertThrows(ResponseStatusException.class, () -> service.create(body, session));
 
-        Ticket existing = new Ticket();
-        existing.status = TicketStatus.IN_PROGRESS;
-        existing.startAt = FUTURE_WEEKDAY.atTime(10, 0);
-        existing.endAt = FUTURE_WEEKDAY.atTime(11, 0);
-
-        when(tickets.findAll()).thenReturn(List.of(existing));
-
-        Map<String, Object> body = Map.of("vehicleId", 10L, "serviceId", 20L, "startAt", FUTURE_WEEKDAY.atTime(10, 0).toString());
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(5L);
+        when(tickets.countByStatusInAndStartAtBeforeAndEndAtAfter(anyList(), any(), any())).thenReturn(3L);
         assertThrows(ResponseStatusException.class, () -> service.create(body, session));
     }
 
@@ -221,19 +190,8 @@ class BookingServiceTest {
     void createSavesNewTicketWhenSlotIsValidAndCapacityIsAvailable() {
         when(vehicles.findByIdAndOwnerIdAndActiveTrue(10L, 1L)).thenReturn(Optional.of(vehicle));
         when(services.lockAllForBooking()).thenReturn(List.of(serviceType));
-        when(users.findAll()).thenReturn(List.of(activeMechanic));
-
-        Ticket cancelledOverlap = new Ticket();
-        cancelledOverlap.status = TicketStatus.CANCELLED;
-        cancelledOverlap.startAt = FUTURE_WEEKDAY.atTime(10, 0);
-        cancelledOverlap.endAt = FUTURE_WEEKDAY.atTime(11, 0);
-
-        Ticket earlierTicket = new Ticket();
-        earlierTicket.status = TicketStatus.PENDING;
-        earlierTicket.startAt = FUTURE_WEEKDAY.atTime(8, 0);
-        earlierTicket.endAt = FUTURE_WEEKDAY.atTime(9, 0);
-
-        when(tickets.findAll()).thenReturn(List.of(cancelledOverlap, earlierTicket));
+        when(users.countByActiveTrueAndRole(Role.MECHANIC)).thenReturn(2L);
+        when(tickets.countByStatusInAndStartAtBeforeAndEndAtAfter(anyList(), any(), any())).thenReturn(0L);
         when(ticketMapper.toView(any())).thenReturn(Map.of("status", "PENDING"));
 
         Map<String, Object> body = Map.of(
@@ -281,6 +239,7 @@ class BookingServiceTest {
 
         service.cancel(53L, session);
 
+        verify(access).requireRole(customer, Role.CUSTOMER);
         assertEquals(TicketStatus.CANCELLED, pendingTicket.status);
     }
 }

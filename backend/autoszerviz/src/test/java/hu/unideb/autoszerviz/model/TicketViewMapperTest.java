@@ -8,7 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class TicketViewMapperTest {
-    TicketViewMapper mapper = new TicketViewMapper();
+    TicketViewMapper mapper = new TicketViewMapper(new EntityViewMapper());
 
     private Ticket buildBaseTicket() {
         User customer = new User();

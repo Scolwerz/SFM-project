@@ -85,16 +85,17 @@ class TicketServiceTest {
         when(access.currentUser(session)).thenReturn(mechanic);
         Ticket pending = createTicket(1L, TicketStatus.PENDING, customer, null);
         Ticket ownAccepted = createTicket(2L, TicketStatus.ACCEPTED, customer, mechanic);
-        Ticket otherAccepted = createTicket(3L, TicketStatus.ACCEPTED, customer, otherMechanic);
-        Ticket unassignedClosed = createTicket(4L, TicketStatus.RESOLVED, customer, null);
-        when(tickets.findByStatusOrderByCreatedAtDesc(TicketStatus.ACCEPTED))
-                .thenReturn(List.of(pending, ownAccepted, otherAccepted, unassignedClosed));
 
-        var result = service.list("ACCEPTED", session);
+        when(tickets.findByStatusOrMechanicIdOrderByCreatedAtDesc(TicketStatus.PENDING, 10L))
+                .thenReturn(List.of(pending, ownAccepted));
+        when(tickets.findByStatusOrderByCreatedAtDesc(TicketStatus.PENDING))
+                .thenReturn(List.of(pending));
+        when(tickets.findByStatusAndMechanicIdOrderByCreatedAtDesc(TicketStatus.ACCEPTED, 10L))
+                .thenReturn(List.of(ownAccepted));
 
-        assertEquals(2, result.size());
-        assertEquals(1L, result.get(0).get("id"));
-        assertEquals(2L, result.get(1).get("id"));
+        assertEquals(2, service.list(null, session).size());
+        assertEquals(1, service.list("PENDING", session).size());
+        assertEquals(1, service.list("ACCEPTED", session).size());
     }
 
     @Test
