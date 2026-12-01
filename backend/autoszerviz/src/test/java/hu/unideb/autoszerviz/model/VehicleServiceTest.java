@@ -17,7 +17,7 @@ class VehicleServiceTest {
     BrandRepository brands = mock(BrandRepository.class);
     VehicleModelRepository models = mock(VehicleModelRepository.class);
     VehicleRepository vehicles = mock(VehicleRepository.class);
-    VehicleService service = new VehicleService(access, brands, models, vehicles);
+    VehicleService service = new VehicleService(access, brands, models, vehicles, new EntityViewMapper());
     HttpSession session = mock(HttpSession.class);
     User customer;
     Brand brand;

@@ -17,7 +17,7 @@ class AuthServiceTest {
     BCryptPasswordEncoder encoder = mock(BCryptPasswordEncoder.class);
     AccessService access = mock(AccessService.class);
     HttpSession session = mock(HttpSession.class);
-    AuthService service = new AuthService(users, encoder, access);
+    AuthService service = new AuthService(users, encoder, access, new EntityViewMapper());
     User customer;
 
     @BeforeEach
@@ -36,7 +36,7 @@ class AuthServiceTest {
             "name", " Anna ",
             "email", " ANNA@example.com ",
             "password", "password1");
-        when(users.findByEmailIgnoreCase("anna@example.com")).thenReturn(Optional.empty());
+        when(users.existsByEmailIgnoreCase("anna@example.com")).thenReturn(false);
         when(encoder.encode("password1")).thenReturn("encoded");
         when(users.save(any()))
             .thenAnswer(a -> {
@@ -63,7 +63,7 @@ class AuthServiceTest {
             "name", "Anna",
             "email", "anna@example.com",
             "password", "password1");
-        when(users.findByEmailIgnoreCase("anna@example.com")).thenReturn(Optional.of(customer));
+        when(users.existsByEmailIgnoreCase("anna@example.com")).thenReturn(true);
         assertThrows(ResponseStatusException.class, () -> service.register(body, session));
     }
 
